@@ -1,0 +1,11 @@
+{
+  "clients": [
+    {
+      "client_id": "TICKET_APPS",
+      "name": "Aplikasi Tiket IT",
+      "public_key_file": "keys/ticket.pem",
+      "scopes": ["barang_nonmedis.read"],
+      "active": true
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# env & data rahasia
+.env
+storage/clients/clients.json
+storage/clients/keys/*.pem
+
+# binary
+/api
+/api-simrs
+*.exe
+
+# tmp (air)
+tmp/
+
+# ide
+.idea/
+.vscode/
+
+# os
+.DS_Store
+Thumbs.db
+
+/storage/log/*.log
+coverage.out
+
+# Docker Compose disimpan per server, tidak ikut git
+docker-compose*.yml
+docker-compose*.yaml
+compose.yml
+compose.yaml

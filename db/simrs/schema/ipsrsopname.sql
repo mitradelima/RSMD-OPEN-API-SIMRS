@@ -1,0 +1,20 @@
+CREATE TABLE `ipsrsopname` (
+  `kode_brng` varchar(15) NOT NULL,
+  `h_beli` double DEFAULT NULL,
+  `tanggal` date NOT NULL,
+  `stok` int(11) NOT NULL,
+  `real` int(11) NOT NULL,
+  `selisih` int(11) NOT NULL,
+  `nomihilang` double NOT NULL,
+  `lebih` int(11) NOT NULL,
+  `nomilebih` double NOT NULL,
+  `keterangan` varchar(60) NOT NULL,
+  PRIMARY KEY (`kode_brng`,`tanggal`) USING BTREE,
+  KEY `stok` (`stok`) USING BTREE,
+  KEY `real` (`real`) USING BTREE,
+  KEY `selisih` (`selisih`) USING BTREE,
+  KEY `nomihilang` (`nomihilang`) USING BTREE,
+  KEY `keterangan` (`keterangan`) USING BTREE,
+  KEY `kode_brng` (`kode_brng`) USING BTREE,
+  CONSTRAINT `ipsrsopname_ibfk_1` FOREIGN KEY (`kode_brng`) REFERENCES `ipsrsbarang` (`kode_brng`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci ROW_FORMAT=DYNAMIC;

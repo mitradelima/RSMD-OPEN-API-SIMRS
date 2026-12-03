@@ -1,0 +1,13 @@
+.env
+storage/
+tmp/
+*.exe
+.idea/
+.vscode/
+.git
+.gitignore
+Dockerfile
+.dockerignore
+docker-compose*.yml
+*.md
+test/

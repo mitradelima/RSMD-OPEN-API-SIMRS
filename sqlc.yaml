@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  # Database SIMRS Khanza (read-only). Skema: salin CREATE TABLE tabel yang dipakai saja.
+  - engine: "mysql"
+    queries: "db/simrs/queries/"
+    schema: "db/simrs/schema/"
+    gen:
+      go:
+        package: "simrs"
+        out: "internal/simrs"
+        emit_empty_slices: true

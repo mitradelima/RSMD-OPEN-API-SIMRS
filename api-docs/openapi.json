@@ -1,0 +1,1878 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API SIMRS",
+    "version": "1.0.0",
+    "description": "API terpusat untuk data SIMRS Khanza. Endpoint ditambah bertahap sesuai kebutuhan.\n\n**Auth:** tanpa token. Setiap request ditandatangani private key aplikasi; kirim header `X-Client-Id`, `X-Timestamp`, `X-Nonce`, `X-Signature`. Format teks yang ditandatangani: lihat `docs/auth.md`. Tanda tangan salah → 401, scope kurang → 403."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Auth",
+      "description": "Tanda tangan request dengan key pair (tanpa token)."
+    },
+    {
+      "name": "Barang Non-Medis",
+      "description": "Barang IPSRS (ipsrsbarang) beserta satuan dan jenisnya.\n\n- Hapus = soft delete (`status '0'` di SIMRS), bisa dipulihkan.\n- Stok diisi langsung saat tambah/ubah (tidak membuat riwayat transaksi IPSRS).\n- Baca: scope `barang_nonmedis.read`; tambah/ubah/hapus/pulihkan: scope `barang_nonmedis.write`."
+    },
+    {
+      "name": "Stok Keluar Non-Medis",
+      "description": "Pengeluaran barang IPSRS: ipsrspengeluaran, rincian, pengurangan stok, dan kartu stok dalam satu transaksi. Jurnal akuntansi TIDAK dibuat. Scope `stok_keluar_nonmedis.write`, butuh `SIMRS_DB_READ_ONLY=false`."
+    },
+    {
+      "name": "Pegawai"
+    },
+    {
+      "name": "Sistem",
+      "description": "Status layanan"
+    },
+    {
+      "name": "Stock Opname Non-Medis",
+      "description": "Opname barang IPSRS: ipsrsopname, stok barang disamakan dengan hasil fisik, dan kartu stok dalam satu transaksi. Jurnal akuntansi TIDAK dibuat. Scope `stok_opname_nonmedis.read` / `.write`; tulis butuh `SIMRS_DB_READ_ONLY=false`."
+    }
+  ],
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Tes koneksi: client yang dikenali API",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tanda tangan valid",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 200,
+                  "message": "success",
+                  "data": {
+                    "client_id": "TICKET_APPS",
+                    "name": "Aplikasi Tiket IT",
+                    "scopes": [
+                      "barang_nonmedis.read"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Sistem"
+        ],
+        "summary": "Status koneksi database SIMRS",
+        "responses": {
+          "200": {
+            "description": "Sehat",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "simrs": "connected"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SIMRS tidak terjangkau",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "error",
+                  "simrs": "unreachable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/barang-nonmedis": {
+      "get": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Daftar barang non-medis",
+        "parameters": [
+          {
+            "name": "cari",
+            "in": "query",
+            "required": false,
+            "description": "Kode persis atau potongan nama (maks 80 karakter)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "jenis",
+            "in": "query",
+            "required": false,
+            "description": "Kode jenis barang",
+            "schema": {
+              "type": "string",
+              "maxLength": 5
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Default aktif",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aktif",
+                "nonaktif",
+                "semua"
+              ],
+              "default": "aktif"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/BarangNonMedis"
+                              }
+                            },
+                            "meta": {
+                              "$ref": "#/components/schemas/PagingMeta"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Urut dari kode terbesar (barang terbaru di atas).",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Tambah barang non-medis",
+        "description": "Kode dibuat otomatis seperti Khanza: `B` + 5 digit, lanjut dari nomor terbesar (B00001, B00002, ...). Stok diisi dari body, status aktif.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BarangNonMedisUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/BarangNonMedis"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/api/v1/barang-nonmedis/jenis": {
+      "get": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Daftar jenis barang non-medis",
+        "description": "Beserta jumlah barang aktif per jenis. Kode jenis dipakai untuk filter `jenis`.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/JenisBarangNonMedis"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/api/v1/barang-nonmedis/jenis/{kode_jenis}": {
+      "get": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Daftar barang per jenis",
+        "description": "Sama seperti daftar barang, dibatasi satu jenis. 404 bila jenis tidak ada. Urut dari kode terbesar.",
+        "parameters": [
+          {
+            "name": "kode_jenis",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 5
+            }
+          },
+          {
+            "name": "cari",
+            "in": "query",
+            "required": false,
+            "description": "Kode persis atau potongan nama (maks 80 karakter)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Default aktif",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aktif",
+                "nonaktif",
+                "semua"
+              ],
+              "default": "aktif"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "jenis": {
+                              "$ref": "#/components/schemas/KodeNama"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/BarangNonMedis"
+                              }
+                            },
+                            "meta": {
+                              "$ref": "#/components/schemas/PagingMeta"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/api/v1/barang-nonmedis/satuan": {
+      "get": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Daftar satuan",
+        "description": "Pilihan `kode_satuan` untuk tambah/ubah barang.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/KodeNama"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/api/v1/barang-nonmedis/{kode}": {
+      "get": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Detail barang non-medis",
+        "parameters": [
+          {
+            "name": "kode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 15
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/BarangNonMedis"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Ubah barang non-medis",
+        "description": "Semua field diganti. Kode tidak bisa diubah. Barang yang sudah dihapus harus dipulihkan dulu (409).",
+        "parameters": [
+          {
+            "name": "kode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 15
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BarangNonMedisUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/BarangNonMedis"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Hapus barang (soft delete)",
+        "description": "Mengubah status menjadi '0'. Data tetap ada di SIMRS.",
+        "parameters": [
+          {
+            "name": "kode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 15
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/BarangNonMedis"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/api/v1/barang-nonmedis/{kode}/restore": {
+      "post": {
+        "tags": [
+          "Barang Non-Medis"
+        ],
+        "summary": "Pulihkan barang yang dihapus",
+        "parameters": [
+          {
+            "name": "kode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 15
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/BarangNonMedis"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stok-keluar-nonmedis": {
+      "post": {
+        "tags": [
+          "Stok Keluar Non-Medis"
+        ],
+        "summary": "Catat stok keluar (mengurangi stok)",
+        "description": "Nomor dibuat otomatis: SKNM + yymmdd (tanggal transaksi) + 3 digit. Harga dan satuan diambil dari data barang. Semua barang berhasil atau semuanya batal.\n\nTidak idempoten: bila request timeout, periksa dulu di SIMRS sebelum mengirim ulang.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "nip",
+                  "keterangan",
+                  "items"
+                ],
+                "properties": {
+                  "nip": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "NIP petugas aktif di SIMRS"
+                  },
+                  "tanggal": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Kosong = hari ini; tidak boleh melewati hari ini"
+                  },
+                  "keterangan": {
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kode_barang",
+                        "jumlah"
+                      ],
+                      "properties": {
+                        "kode_barang": {
+                          "type": "string",
+                          "maxLength": 15
+                        },
+                        "jumlah": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "nip": "<NIP petugas>",
+                "keterangan": "Permintaan poli",
+                "items": [
+                  {
+                    "kode_barang": "B00001",
+                    "jumlah": 2
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tercatat",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 201,
+                  "message": "stok keluar berhasil dicatat",
+                  "data": {
+                    "no_keluar": "SKNM240930001",
+                    "tanggal": "2024-09-30",
+                    "nip": "<NIP petugas>",
+                    "keterangan": "Permintaan poli",
+                    "items": [
+                      {
+                        "kode_barang": "B00001",
+                        "nama": "Contoh barang",
+                        "kode_satuan": "RIM",
+                        "jumlah": 2,
+                        "harga": 50000,
+                        "total": 100000,
+                        "stok_akhir": 8
+                      }
+                    ],
+                    "total": 100000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Stok Keluar Non-Medis"
+        ],
+        "summary": "Riwayat stok keluar",
+        "description": "Scope stok_keluar_nonmedis.read. Terbaru di atas, termasuk yang dicatat di Khanza. Bila jenis diisi, items dan total hanya memuat barang jenis itu.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jenis",
+            "in": "query",
+            "required": false,
+            "description": "Kode jenis barang, mis. J01",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dari",
+            "in": "query",
+            "required": false,
+            "description": "YYYY-MM-DD",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sampai",
+            "in": "query",
+            "required": false,
+            "description": "YYYY-MM-DD",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Mulai 1",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "Default 20",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 200,
+                  "message": "success",
+                  "data": {
+                    "items": [
+                      {
+                        "no_keluar": "SKNM240930001",
+                        "tanggal": "2024-09-30",
+                        "nip": "<NIP>",
+                        "petugas": "Contoh Pegawai",
+                        "keterangan": "Permintaan poli",
+                        "items": [
+                          {
+                            "kode_barang": "B00001",
+                            "nama": "Contoh barang",
+                            "kode_satuan": "RIM",
+                            "jumlah": 2,
+                            "harga": 50000,
+                            "total": 100000
+                          }
+                        ],
+                        "total": 100000
+                      }
+                    ],
+                    "meta": {
+                      "per_page": 20,
+                      "current_page": 1,
+                      "total": 1,
+                      "last_page": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/pegawai": {
+      "get": {
+        "tags": [
+          "Pegawai"
+        ],
+        "summary": "Daftar pegawai",
+        "description": "Scope pegawai.read. Tanpa data pribadi.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cari",
+            "in": "query",
+            "required": false,
+            "description": "NIP persis atau potongan nama",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "aktif (default, tanpa yang KELUAR) atau semua",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aktif",
+                "semua"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Mulai 1",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "Default 20",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 200,
+                  "message": "success",
+                  "data": {
+                    "items": [
+                      {
+                        "nip": "<NIP>",
+                        "nama": "Contoh Pegawai",
+                        "jabatan": "Staf",
+                        "departemen": {
+                          "kode": "IT",
+                          "nama": "Teknologi Informasi"
+                        },
+                        "status": "AKTIF",
+                        "aktif": true,
+                        "petugas": true
+                      }
+                    ],
+                    "meta": {
+                      "per_page": 20,
+                      "current_page": 1,
+                      "total": 1,
+                      "last_page": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/pegawai/{nip}": {
+      "get": {
+        "tags": [
+          "Pegawai"
+        ],
+        "summary": "Detail pegawai per NIP",
+        "description": "Scope pegawai.read. petugas = boleh tercatat sebagai petugas transaksi.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "nip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 200,
+                  "message": "success",
+                  "data": {
+                    "nip": "<NIP>",
+                    "nama": "Contoh Pegawai",
+                    "jabatan": "Staf",
+                    "departemen": {
+                      "kode": "IT",
+                      "nama": "Teknologi Informasi"
+                    },
+                    "status": "AKTIF",
+                    "aktif": true,
+                    "petugas": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/stok-opname-nonmedis": {
+      "get": {
+        "tags": [
+          "Stock Opname Non-Medis"
+        ],
+        "summary": "Riwayat stock opname",
+        "description": "Scope stok_opname_nonmedis.read. Satu baris per barang per tanggal, terbaru di atas, termasuk yang dicatat di Khanza.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "jenis",
+            "in": "query",
+            "required": false,
+            "description": "Kode jenis barang, mis. J01",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dari",
+            "in": "query",
+            "required": false,
+            "description": "YYYY-MM-DD",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sampai",
+            "in": "query",
+            "required": false,
+            "description": "YYYY-MM-DD",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Mulai 1",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "Default 20",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 200,
+                  "message": "success",
+                  "data": {
+                    "items": [
+                      {
+                        "no_keluar": "SKNM240930001",
+                        "tanggal": "2024-09-30",
+                        "nip": "<NIP>",
+                        "petugas": "Contoh Pegawai",
+                        "keterangan": "Permintaan poli",
+                        "items": [
+                          {
+                            "kode_barang": "B00001",
+                            "nama": "Contoh barang",
+                            "kode_satuan": "RIM",
+                            "jumlah": 2,
+                            "harga": 50000,
+                            "total": 100000
+                          }
+                        ],
+                        "total": 100000
+                      }
+                    ],
+                    "meta": {
+                      "per_page": 20,
+                      "current_page": 1,
+                      "total": 1,
+                      "last_page": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Stock Opname Non-Medis"
+        ],
+        "summary": "Catat stock opname hari ini (menyamakan stok)",
+        "description": "Scope stok_opname_nonmedis.write. Tanggal selalu hari ini. stok_sistem harus sama dengan stok saat disimpan (409 bila sudah berubah). Satu opname per barang per hari. Barang berstok pecahan ditolak (422). Semua barang berhasil atau semuanya batal.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "nip",
+                  "keterangan",
+                  "items"
+                ],
+                "properties": {
+                  "nip": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "NIP petugas aktif di SIMRS"
+                  },
+                  "keterangan": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kode_barang",
+                        "real",
+                        "stok_sistem"
+                      ],
+                      "properties": {
+                        "kode_barang": {
+                          "type": "string",
+                          "maxLength": 15
+                        },
+                        "real": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Stok hasil hitung fisik"
+                        },
+                        "stok_sistem": {
+                          "type": "integer",
+                          "description": "Stok yang dilihat saat menghitung"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tercatat",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 201,
+                  "message": "stok keluar berhasil dicatat",
+                  "data": {
+                    "no_keluar": "SKNM240930001",
+                    "tanggal": "2024-09-30",
+                    "nip": "<NIP petugas>",
+                    "keterangan": "Permintaan poli",
+                    "items": [
+                      {
+                        "kode_barang": "B00001",
+                        "nama": "Contoh barang",
+                        "kode_satuan": "RIM",
+                        "jumlah": 2,
+                        "harga": 50000,
+                        "total": 100000,
+                        "stok_akhir": 8
+                      }
+                    ],
+                    "total": 100000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/stok-opname-nonmedis/{kode}/{tanggal}": {
+      "get": {
+        "tags": [
+          "Stock Opname Non-Medis"
+        ],
+        "summary": "Detail satu opname",
+        "description": "Scope stok_opname_nonmedis.read. Berisi stok_sekarang, bisa_diubah, dan alasan.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 15
+            }
+          },
+          {
+            "name": "tanggal",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 200,
+                  "message": "success",
+                  "data": {
+                    "items": [
+                      {
+                        "no_keluar": "SKNM240930001",
+                        "tanggal": "2024-09-30",
+                        "nip": "<NIP>",
+                        "petugas": "Contoh Pegawai",
+                        "keterangan": "Permintaan poli",
+                        "items": [
+                          {
+                            "kode_barang": "B00001",
+                            "nama": "Contoh barang",
+                            "kode_satuan": "RIM",
+                            "jumlah": 2,
+                            "harga": 50000,
+                            "total": 100000
+                          }
+                        ],
+                        "total": 100000
+                      }
+                    ],
+                    "meta": {
+                      "per_page": 20,
+                      "current_page": 1,
+                      "total": 1,
+                      "last_page": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Stock Opname Non-Medis"
+        ],
+        "summary": "Koreksi opname",
+        "description": "Scope stok_opname_nonmedis.write. Stok barang digeser sebesar (real - real_lama) dan dicatat di kartu stok. Hanya opname terbaru sebuah barang yang bisa dikoreksi (409). 409 juga bila real_lama sudah berbeda atau stok akan minus. Tanggal dan stok menurut sistem tidak berubah.",
+        "security": [
+          {
+            "clientId": [],
+            "timestamp": [],
+            "nonce": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "nip",
+                  "keterangan",
+                  "real",
+                  "real_lama"
+                ],
+                "properties": {
+                  "nip": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "keterangan": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "real": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "real_lama": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Tercatat",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "success",
+                  "code": 201,
+                  "message": "stok keluar berhasil dicatat",
+                  "data": {
+                    "no_keluar": "SKNM240930001",
+                    "tanggal": "2024-09-30",
+                    "nip": "<NIP petugas>",
+                    "keterangan": "Permintaan poli",
+                    "items": [
+                      {
+                        "kode_barang": "B00001",
+                        "nama": "Contoh barang",
+                        "kode_satuan": "RIM",
+                        "jumlah": 2,
+                        "harga": 50000,
+                        "total": 100000,
+                        "stok_akhir": 8
+                      }
+                    ],
+                    "total": 100000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "kode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 15
+            }
+          },
+          {
+            "name": "tanggal",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Envelope": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "success",
+              "error"
+            ]
+          },
+          "code": {
+            "type": "integer",
+            "example": 200
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {}
+        }
+      },
+      "KodeNama": {
+        "type": "object",
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          }
+        }
+      },
+      "BarangNonMedis": {
+        "type": "object",
+        "properties": {
+          "kode": {
+            "type": "string",
+            "example": "B00001"
+          },
+          "nama": {
+            "type": "string",
+            "example": "Kertas HVS A4"
+          },
+          "stok": {
+            "type": "number"
+          },
+          "harga": {
+            "type": "number"
+          },
+          "aktif": {
+            "type": "boolean",
+            "description": "false = sudah dihapus di SIMRS"
+          },
+          "satuan": {
+            "$ref": "#/components/schemas/KodeNama"
+          },
+          "jenis": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KodeNama"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "JenisBarangNonMedis": {
+        "type": "object",
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "jumlah_barang_aktif": {
+            "type": "integer"
+          }
+        }
+      },
+      "PagingMeta": {
+        "type": "object",
+        "properties": {
+          "current_page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "last_page": {
+            "type": "integer"
+          }
+        }
+      },
+      "BarangNonMedisUpdate": {
+        "type": "object",
+        "required": [
+          "nama",
+          "kode_satuan",
+          "harga",
+          "stok"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "nama": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Huruf latin saja (tabel SIMRS latin1)"
+          },
+          "kode_satuan": {
+            "type": "string",
+            "maxLength": 4
+          },
+          "kode_jenis": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 5,
+            "description": "null/kosong = tanpa jenis"
+          },
+          "harga": {
+            "type": "number",
+            "minimum": 0
+          },
+          "stok": {
+            "type": "number",
+            "minimum": 0,
+            "example": 10,
+            "description": "Stok barang, minimal 0. Ditulis langsung ke ipsrsbarang.stok."
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Gagal",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Envelope"
+            },
+            "example": {
+              "status": "error",
+              "code": 404,
+              "message": "barang tidak ditemukan",
+              "data": null
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "clientId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Client-Id"
+      },
+      "timestamp": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Timestamp",
+        "description": "Detik Unix"
+      },
+      "nonce": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Nonce",
+        "description": "Teks acak 16-128 karakter, baru setiap request"
+      },
+      "signature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Signature",
+        "description": "Base64 tanda tangan SHA-256 (lihat docs/auth.md)"
+      }
+    }
+  }
+}
