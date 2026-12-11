@@ -22,7 +22,6 @@ mengambil dan menulis data SIMRS lewat API ini, tanpa perlu koneksi langsung ke 
 ## Mulai cepat
 
 ```bash
-cd apps/api
 cp .env.example .env                                          # isi SIMRS_DB_*
 cp storage/clients/clients.example.json storage/clients/clients.json
 # taruh public key aplikasi klien di storage/clients/keys/
@@ -36,7 +35,7 @@ Langkah lengkap ada di [run.md](run.md).
 ## Struktur folder
 
 ```
-apps/api/
+.
 ├── main.go
 ├── api-docs/            dokumentasi OpenAPI
 ├── db/simrs/            skema (hanya tabel yang dipakai) dan query sqlc

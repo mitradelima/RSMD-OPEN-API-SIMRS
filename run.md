@@ -1,6 +1,6 @@
 # Cara Menjalankan
 
-Semua perintah dijalankan dari folder `apps/api`.
+Semua perintah dijalankan dari folder utama proyek API.
 
 ## Kebutuhan
 
@@ -89,7 +89,7 @@ make build      # menghasilkan binary ./api
 ./api
 ```
 
-Jalankan dari folder `apps/api` agar `api-docs/` dan `storage/` ditemukan.
+Jalankan dari folder utama proyek agar `api-docs/` dan `storage/` ditemukan.
 
 ## 5. Docker
 
