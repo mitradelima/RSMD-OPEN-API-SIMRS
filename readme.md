@@ -1,3 +1,5 @@
+[Beranda](readme.md) · [Fitur](feature.md) · [SIMRS](simrs.md) · [Cara Menjalankan](run.md) · [Rilis](release.md)
+
 # RSMD Open API SIMRS
 
 API terpusat untuk data SIMRS Khanza di RS Mitra Delima. Aplikasi lain di rumah sakit

@@ -1,3 +1,5 @@
+[Beranda](readme.md) · [Fitur](feature.md) · [SIMRS](simrs.md) · [Cara Menjalankan](run.md) · [Rilis](release.md)
+
 # Integrasi SIMRS Khanza
 
 API ini bekerja langsung di atas database SIMRS Khanza (MariaDB 10.3).

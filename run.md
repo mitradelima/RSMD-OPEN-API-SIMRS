@@ -1,3 +1,5 @@
+[Beranda](readme.md) · [Fitur](feature.md) · [SIMRS](simrs.md) · [Cara Menjalankan](run.md) · [Rilis](release.md)
+
 # Cara Menjalankan
 
 Semua perintah dijalankan dari folder utama proyek API.

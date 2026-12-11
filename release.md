@@ -1,3 +1,5 @@
+[Beranda](readme.md) · [Fitur](feature.md) · [SIMRS](simrs.md) · [Cara Menjalankan](run.md) · [Rilis](release.md)
+
 # Catatan Rilis
 
 ## Rilis awal — 3 Desember 2026
